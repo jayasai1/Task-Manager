@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Manager with Progress Tracker</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="form-container">
+    <form id="taskForm">
+      <h1>Task Manager</h1>
+      <div class="form-fields">
+        <input type="text" id="title" placeholder="Task title (required)" />
+        <div id="titleError" style="color:orange;display:none;margin-top:4px;font-size:0.95em"></div>
+        <select id="priority">
+          <option value="High">High</option>
+          <option value="Medium" selected>Medium</option>
+          <option value="Low">Low</option>
+        </select>
+        <input type="date" id="due" placeholder="Due date" />
+        <input type="text" id="estimate" placeholder="Est. time (e.g. 3h)" />
+        <input type="time" id="reminderTime" placeholder="Reminder time" />
+      </div>
+      <button type="submit" id="addTask">+ Add Task</button>
+    </form>
+    <div class="button-row">
+  <button id="clearAll">Clear all</button>
+    </div>
+  </div>
+  <div id="taskList"></div>
+  <div class="filter-row">
+    <label for="filterStatus">Filter:</label>
+    <select id="filterStatus">
+      <option value="all">All</option>
+      <option value="pending">Pending</option>
+      <option value="completed">Completed</option>
+    </select>
+    <label for="filterPriority">Priority:</label>
+    <select id="filterPriority">
+      <option value="all">All</option>
+      <option value="High">High</option>
+      <option value="Medium">Medium</option>
+      <option value="Low">Low</option>
+    </select>
+    <span id="taskCounts"></span>
+  </div>
+  <script>
+    const taskForm = document.getElementById('taskForm');
+    const titleInput = document.getElementById('title');
+    const titleError = document.getElementById('titleError');
+    const taskList = document.getElementById('taskList');
+    const filterStatus = document.getElementById('filterStatus');
+    const filterPriority = document.getElementById('filterPriority');
+    const taskCounts = document.getElementById('taskCounts');
+    let tasks = [];
+    let editIndex = null;
+
+    // Load from localStorage
+    function loadTasks() {
+      const saved = localStorage.getItem('tasks');
+      tasks = saved ? JSON.parse(saved) : [];
+    }
+    function saveTasks() {
+      localStorage.setItem('tasks', JSON.stringify(tasks));
+    }
+
+    taskForm.addEventListener('submit', function(e) {
+      e.preventDefault();
+      const title = titleInput.value.trim();
+      if (!title) {
+        titleError.textContent = 'Please fill out this field.';
+        titleError.style.display = 'block';
+        titleInput.focus();
+        return;
+      } else {
+        titleError.style.display = 'none';
+      }
+      const priority = document.getElementById('priority').value;
+      const due = document.getElementById('due').value;
+      const estimate = document.getElementById('estimate').value;
+      const reminderTime = document.getElementById('reminderTime').value;
+      if (editIndex !== null) {
+        tasks[editIndex] = { ...tasks[editIndex], title, priority, due, estimate, reminderTime };
+        editIndex = null;
+      } else {
+        tasks.push({ title, priority, due, estimate, reminderTime, completed: false });
+      }
+      saveTasks();
+      renderTasks();
+      taskForm.reset();
+      document.getElementById('addTask').textContent = '+ Add Task';
+    });
+
+    function renderTasks() {
+      let filtered = tasks.filter(task => {
+        let statusMatch = filterStatus.value === 'all' || (filterStatus.value === 'completed' ? task.completed : !task.completed);
+        let priorityMatch = filterPriority.value === 'all' || task.priority === filterPriority.value;
+        return statusMatch && priorityMatch;
+      });
+      if (filtered.length === 0) {
+        taskList.innerHTML = '<p>No tasks found.</p>';
+      } else {
+        taskList.innerHTML = '<div class="task-list">' + filtered.map((task, i) => {
+          const idx = tasks.indexOf(task);
+          return `<div class="task-item${task.completed ? ' completed' : ''}">
+            <div class="task-main">
+              <input type="checkbox" ${task.completed ? 'checked' : ''} data-idx="${idx}" class="completeTask" title="Mark complete" />
+              <span class="task-title"><strong>${task.title}</strong></span>
+              <span class="task-priority">[${task.priority}]</span>
+              ${task.due ? `<span class="task-due">Due: ${task.due}</span>` : ''}
+              ${task.estimate ? `<span class="task-estimate">Est: ${task.estimate}</span>` : ''}
+              ${task.reminderTime ? `<span class="task-reminder">Reminder: ${task.reminderTime}</span>` : ''}
+            </div>
+            <div class="task-actions">
+              <button data-idx="${idx}" class="editTask">Edit</button>
+              <button data-idx="${idx}" class="deleteTask">Delete</button>
+            </div>
+          </div>`;
+        }).join('') + '</div>';
+      }
+      // Task counts
+      const total = tasks.length;
+      const completed = tasks.filter(t => t.completed).length;
+      const pending = total - completed;
+      taskCounts.textContent = `Total: ${total} | Completed: ${completed} | Pending: ${pending}`;
+    }
+
+    // Event delegation for delete/edit/complete
+    taskList.addEventListener('click', function(e) {
+      if (e.target.classList.contains('deleteTask')) {
+        const idx = +e.target.getAttribute('data-idx');
+        tasks.splice(idx, 1);
+        saveTasks();
+        renderTasks();
+      } else if (e.target.classList.contains('editTask')) {
+        const idx = +e.target.getAttribute('data-idx');
+        const t = tasks[idx];
+        titleInput.value = t.title;
+        document.getElementById('priority').value = t.priority;
+        document.getElementById('due').value = t.due;
+        document.getElementById('estimate').value = t.estimate;
+        document.getElementById('reminderTime').value = t.reminderTime;
+        editIndex = idx;
+        document.getElementById('addTask').textContent = 'Update Task';
+      }
+    });
+    taskList.addEventListener('change', function(e) {
+      if (e.target.classList.contains('completeTask')) {
+        const idx = +e.target.getAttribute('data-idx');
+        tasks[idx].completed = e.target.checked;
+        saveTasks();
+        renderTasks();
+      }
+    });
+
+    document.getElementById('clearAll').addEventListener('click', function() {
+      if (confirm('Clear all tasks?')) {
+        tasks = [];
+        saveTasks();
+        renderTasks();
+      }
+    });
+
+    filterStatus.addEventListener('change', renderTasks);
+    filterPriority.addEventListener('change', renderTasks);
+
+    // Initial load and render
+    loadTasks();
+    renderTasks();
+  </script>
+</body>
+</html>
